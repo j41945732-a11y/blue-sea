@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#8fb6d6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="푸른 바다 — 작은 돛단배와 다섯 섬을 자유롭게 항해하는 로우폴리 3D 오픈월드">
+<title>푸른 바다 · Blue Sea</title>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene" aria-label="푸른 바다 3D 세계"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <!-- 좌상단: 나침반 -->
+    <div id="compass" class="cream-pill">
+      <div class="compass-window"><div id="compassStrip"></div></div>
+      <svg class="compass-needle" viewBox="0 0 30 40" aria-hidden="true">
+        <path d="M15 2 L21 20 L15 17 L9 20 Z" fill="#d24b3f"/>
+        <path d="M15 38 L9 20 L15 23 L21 20 Z" fill="#f7efe0" stroke="#b69b76" stroke-width="1"/>
+      </svg>
+    </div>
+
+    <!-- 우상단: 시계/수량 + 미니맵 -->
+    <div id="topRight">
+      <div id="statusPill" class="cream-pill">
+        <span class="sp-ico" id="sunMoonIco" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="4.8" fill="#f2b84b"/><g stroke="#f2b84b" stroke-width="2.1" stroke-linecap="round"><path d="M12 1.8v2.6M12 19.6V22.2M1.8 12h2.6M19.6 12H22.2M4.7 4.7l1.9 1.9M17.4 17.4l1.9 1.9M19.3 4.7l-1.9 1.9M6.6 17.4l-1.9 1.9"/></g></svg>
+        </span>
+        <span id="dayClock">DAY 1 · 15:20</span>
+        <span class="sp-sep"></span>
+        <span class="sp-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24"><path d="M2.5 12c3.2-4.6 8.4-6.2 12.6-4.6 1.9.8 3.5 2.2 4.9 4.6-1.4 2.4-3 3.8-4.9 4.6C11 18.2 5.7 16.6 2.5 12z" fill="#4f9cc0"/><path d="M20 12l3-3.2v6.4z" fill="#4f9cc0"/><circle cx="8.2" cy="10.9" r="1.15" fill="#fff"/></svg>
+        </span>
+        <span id="fishCount">0</span>
+        <span class="sp-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24"><rect x="2.5" y="6.5" width="15" height="11" rx="4.2" fill="#b48250"/><ellipse cx="17.5" cy="12" rx="3.6" ry="5.5" fill="#e6c191"/><ellipse cx="17.5" cy="12" rx="1.8" ry="2.9" fill="#b48250"/></svg>
+        </span>
+        <span id="logCount">0</span>
+      </div>
+      <div id="minimapWrap">
+        <canvas id="minimap" width="264" height="264"></canvas>
+      </div>
+    </div>
+    <button id="muteBtn" class="round-mini" aria-label="소리 켜기/끄기">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 9.5v5h3.6L12 18V6L7.6 9.5z" fill="#5b4630"/><path id="muteWave" d="M15 9c1.4 1.6 1.4 4.4 0 6M17.5 6.8c2.6 3 2.6 7.4 0 10.4" stroke="#5b4630" stroke-width="2" fill="none" stroke-linecap="round"/><path id="muteX" d="M15.2 9.4l4.6 5.2M19.8 9.4l-4.6 5.2" stroke="#d24b3f" stroke-width="2.2" stroke-linecap="round" fill="none" style="display:none"/></svg>
+    </button>
+
+    <!-- 좌하단: 조이스틱 -->
+    <div id="joystick">
+      <svg class="joy-base" viewBox="0 0 160 160" aria-hidden="true">
+        <circle cx="80" cy="80" r="76" fill="rgba(240,246,248,0.28)" stroke="rgba(255,255,255,0.62)" stroke-width="3"/>
+        <path d="M80 14 L89 27 H71 Z" fill="rgba(255,255,255,0.75)"/>
+        <path d="M80 146 L89 133 H71 Z" fill="rgba(255,255,255,0.75)"/>
+        <path d="M14 80 L27 71 V89 Z" fill="rgba(255,255,255,0.75)"/>
+        <path d="M146 80 L133 71 V89 Z" fill="rgba(255,255,255,0.75)"/>
+      </svg>
+      <div id="joyKnob"></div>
+    </div>
+
+    <!-- 우하단: 원형 버튼 3종 -->
+    <div id="actions">
+      <button id="btnFish" class="rbtn" aria-label="낚시">
+        <svg viewBox="0 0 48 48" width="38" height="38"><path d="M7 41 L35 8" stroke="#6b5134" stroke-width="3.2" stroke-linecap="round" fill="none"/><path d="M35 8 C39.5 18 39.5 26 35.5 32" stroke="#6b5134" stroke-width="2" fill="none"/><path d="M35.5 32 a3.4 3.4 0 1 0 3 3.6" stroke="#6b5134" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="10.5" cy="37.5" r="2.8" fill="#d24b3f"/></svg>
+        <span>낚시</span>
+      </button>
+      <button id="btnDisembark" class="rbtn" aria-label="하선">
+        <svg viewBox="0 0 48 48" width="34" height="34" fill="none" stroke="#5b4630" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="10" r="4"/><path d="M24 14v24M14 20h20M8.5 29c2 8.5 8 12.5 15.5 12.5S37.5 37.5 39.5 29M8.5 29l-1.5 6.5M8.5 29l6.5 1.5M39.5 29l1.5 6.5M39.5 29l-6.5 1.5"/></svg>
+        <span id="disembarkLabel">하선</span>
+      </button>
+      <button id="btnCamp" class="rbtn" aria-label="캠핑">
+        <svg viewBox="0 0 48 48" width="38" height="38" stroke="#5b4630" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 40 L24 8 L43 40 Z" fill="#e9d9b0"/><path d="M24 8 V40"/><path d="M17 40 L24 26 L31 40" fill="#7d6447"/></svg>
+        <span>캠핑</span>
+      </button>
+    </div>
+
+    <!-- 도보 채집 상호작용 -->
+    <button id="btnInteract" class="ctx-btn hidden">
+      <span class="ctx-ico">✋</span><span id="interactLabel">채집</span>
+    </button>
+
+    <!-- 토스트 -->
+    <div id="toasts"></div>
+  </div>
+
+  <!-- 낚시 모달 -->
+  <div id="fishModal" class="modal hidden">
+    <div class="sheet fish-sheet">
+      <div class="sheet-head">
+        <span class="sheet-title">🎣 낚시</span>
+        <span id="fishRegion" class="fish-region"></span>
+        <button id="fishClose" class="x-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="fish-stage">
+        <div id="fishArt" class="fish-art"></div>
+        <div class="fish-texts">
+          <div id="fishMsg" class="fish-msg">미끼를 던졌어요...</div>
+          <div id="fishSub" class="fish-sub">입질이 오면 초록 구간에서 탭하세요</div>
+        </div>
+      </div>
+      <div id="fishBar" class="fish-bar">
+        <div id="fishZone" class="fish-zone"></div>
+        <div id="fishMarker" class="fish-marker"></div>
+      </div>
+      <div class="fish-actions">
+        <button id="fishTap" class="big-btn">낚기!</button>
+        <button id="fishAgain" class="big-btn hidden">다시 던지기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 캠핑 모달 -->
+  <div id="campModal" class="modal hidden">
+    <div class="sheet camp-sheet">
+      <div class="sheet-head">
+        <span class="sheet-title">🏕 캠핑</span>
+        <span id="campStats" class="camp-stats"></span>
+        <button id="campClose" class="x-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="camp-tabs">
+        <button class="camp-tab active" data-tab="cook">🔥 모닥불</button>
+        <button class="camp-tab" data-tab="rest">⛺ 텐트 휴식</button>
+        <button class="camp-tab" data-tab="book">📖 도감·발견</button>
+      </div>
+      <div id="campBody" class="camp-body"></div>
+      <div class="sheet-foot"><span>MADE BY 강석</span></div>
+    </div>
+  </div>
+
+  <!-- 타이틀 -->
+  <div id="titleScreen">
+    <div class="title-card">
+      <div class="title-kicker">로우폴리 오픈월드 항해</div>
+      <h1>푸른 바다</h1>
+      <p>작은 돛단배를 타고 다섯 섬을 자유롭게 항해하세요</p>
+      <div class="title-btns">
+        <button id="btnStart" class="big-btn">항해 시작</button>
+        <button id="btnContinue" class="big-btn ghost hidden">이어서 항해</button>
+      </div>
+      <div class="title-tips">드래그로 카메라 회전 · 조이스틱 / WASD 로 이동</div>
+      <div class="made-by">MADE BY 강석</div>
+    </div>
+  </div>
+
+  <!-- 세로 회전 안내 -->
+  <div id="rotateOverlay">
+    <div class="rotate-box">
+      <svg class="rotate-icon" viewBox="0 0 120 120" width="120" height="120">
+        <rect x="40" y="16" width="40" height="72" rx="8" fill="#fbf4e4" stroke="#8f7350" stroke-width="4"/>
+        <circle cx="60" cy="80" r="3.5" fill="#8f7350"/>
+        <path d="M14 66 A46 46 0 0 1 30 34" stroke="#fbf4e4" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <path d="M24 36 L33 31 L34 42 Z" fill="#fbf4e4"/>
+        <path d="M106 54 A46 46 0 0 1 90 86" stroke="#fbf4e4" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <path d="M96 84 L87 89 L86 78 Z" fill="#fbf4e4"/>
+      </svg>
+      <h2>가로로 돌려 주세요</h2>
+      <p>푸른 바다는 가로 화면에 맞춰져 있어요</p>
+      <div class="made-by">MADE BY 강석</div>
+    </div>
+  </div>
+</div>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
