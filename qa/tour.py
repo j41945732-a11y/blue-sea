@@ -2,7 +2,7 @@ import sys, time, math
 from playwright.sync_api import sync_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8137/"
-OUT = sys.argv[2] if len(sys.argv) > 2 else "/workspace/blue-sea/shots"
+OUT = sys.argv[2] if len(sys.argv) > 2 else "/tmp/bs-tour"
 
 with sync_playwright() as p:
     b = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"])
@@ -15,11 +15,11 @@ with sync_playwright() as p:
     page.evaluate("() => localStorage.clear()")
     page.reload(wait_until="networkidle")
     page.wait_for_timeout(2500)
-    page.screenshot(path=f"{OUT}/_tour_title.png")
+    page.screenshot(path=f"{OUT}/title.png")
     page.click("#btnStart")
     page.wait_for_timeout(600)
     page.keyboard.down("w"); page.wait_for_timeout(1500)
-    page.screenshot(path=f"{OUT}/_tour_sail_moving.png")
+    page.screenshot(path=f"{OUT}/sailing.png")
     page.keyboard.up("w")
     page.wait_for_timeout(300)
 
@@ -34,7 +34,7 @@ with sync_playwright() as p:
         bx, bz = cx + 2, cz + R * 1.4 + dist
         page.evaluate(f"() => {{ const bs = window.__blueSea; bs.teleport({bx}, {bz}, 0.0); bs.setCam(0.0, {pitch}, {camd}); }}")
         page.wait_for_timeout(2200)
-        page.screenshot(path=f"{OUT}/_tour_{name}.png")
+        page.screenshot(path=f"{OUT}/{name}.png")
         print(name, page.evaluate("() => ({disc: Object.keys(window.__blueSea.state.discovered), err: 0})"))
     print("errors:", errs[:5])
     b.close()

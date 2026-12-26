@@ -40,7 +40,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(500)
     walk = page.evaluate("() => ({mode: window.__blueSea.state.mode, p: {...window.__blueSea.state.player}, disc: Object.keys(window.__blueSea.state.discovered)})")
     check("beach disembark on volcano island", dis["disabled"] is False and walk["mode"] == "walk" and "volcano" in walk["disc"], walk)
-    page.screenshot(path=f"{SHOTS}/_walk_volcano.png")
+    page.screenshot(path=f"{SHOTS}/walking-volcano.png")
     # 돌 캐기
     rock = page.evaluate("() => { const n = window.__blueSea.world.nodes.find(n => n.island==='volcano' && n.kind==='rock'); return {id:n.id,x:n.x,z:n.z}; }")
     page.evaluate("(n) => window.__blueSea.teleportWalk(n.x + 1.2, n.z + 1.0)", rock)

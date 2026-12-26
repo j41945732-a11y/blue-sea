@@ -233,8 +233,8 @@ function startGame(cont) {
   sound.ensure();
   sound.setMuted(state.muted);
   camYaw = state.mode === 'boat' ? state.boat.heading : (state.camYaw || 0);
-  camPitch = state.mode === 'boat' ? 0.17 : 0.52;
-  camDist = state.mode === 'boat' ? 25 : 14;
+  camPitch = state.mode === 'boat' ? 0.17 : 0.48;
+  camDist = state.mode === 'boat' ? 25 : 12;
   camInit = false;
   saveState();
   ui.updateHud(state);
@@ -372,12 +372,14 @@ function tryDisembark() {
     if (!(sh.t < 1.9 && sh.t >= BOAT_MIN_T - 0.05)) { ui.toast('섬 해변 가까이 가면 내릴 수 있어요'); return; }
     const er = edgeR(sh.isl, sh.phi);
     let ok = false;
-    for (const tt of [0.95, 0.92, 0.88, 0.98]) {
+    for (const tt of [0.90, 0.87, 0.93, 0.96]) {
       px = sh.isl.x + Math.cos(sh.phi) * er * tt; pz = sh.isl.z + Math.sin(sh.phi) * er * tt;
       if (walkHeightAt(px, pz).walkable) { ok = true; break; }
     }
     if (!ok) { ui.toast('여기엔 내릴 해변이 없어요'); return; }
-    ax = sh.isl.x + Math.cos(sh.phi) * er * 1.03; az = sh.isl.z + Math.sin(sh.phi) * er * 1.03;
+    // 닻 표식은 해변 가장자리 가운데서 3.2m 옆으로 비켜 세운다
+    const phi2 = sh.phi + 3.2 / er;
+    ax = sh.isl.x + Math.cos(phi2) * er * 1.04; az = sh.isl.z + Math.sin(phi2) * er * 1.04;
     note = `${sh.isl.name} 해변에 내렸어요!`;
   }
   const wh = walkHeightAt(px, pz);
@@ -388,7 +390,7 @@ function tryDisembark() {
   boatMesh.group.visible = true;
   anchorMesh.position.set(state.anchor.x, Math.max(0.05, walkHeightAt(ax, az).y), state.anchor.z);
   anchorMesh.visible = true;
-  camYaw = b.heading; camDist = 14; camPitch = 0.52;
+  camYaw = b.heading + 0.45; camDist = 12; camPitch = 0.48;
   sound.hop(); ui.toast(note);
   saveState();
 }
@@ -574,7 +576,7 @@ function updateCamera(dt, snap = false) {
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const fx = Math.sin(camYaw), fz = -Math.cos(camYaw);
   const rx = Math.cos(camYaw), rz = Math.sin(camYaw);
-  const side = inBoat ? 8.0 : 0;
+  const side = inBoat ? 8.0 : 1.6;
   const dx = tr.x - fx * dist * cp + rx * side;
   const dy = tr.y + (inBoat ? 2.4 : 0.6) + dist * sp;
   const dz = tr.z - fz * dist * cp + rz * side;

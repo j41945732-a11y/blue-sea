@@ -111,9 +111,9 @@ function buildTerrainMesh(isl) {
     for (let i = 0; i < S; i++) {
       const i2 = (i + 1) % S;
       const a = grid[j][i], b = grid[j][i2], d = grid[j + 1][i], e = grid[j + 1][i2];
-      // 위를 향하도록 감기 순서 (반시계)
-      if ((i + j) % 2 === 0) { pushTri(a, d, b); pushTri(b, d, e); }
-      else { pushTri(a, d, e); pushTri(a, e, b); }
+      // 위를 향하도록 감기 순서 (윗면이 앞면)
+      if ((i + j) % 2 === 0) { pushTri(a, b, d); pushTri(b, e, d); }
+      else { pushTri(a, e, d); pushTri(a, b, e); }
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -698,8 +698,8 @@ export function createWorld(canvas) {
         float stf = shoreT(vWPos.xz);
         float shallowK = 1.0 - smoothstep(1.02, 1.36, stf);
         diffuseColor.rgb = mix(diffuseColor.rgb, uShallow, shallowK * 0.62);
-        float foamBand = smoothstep(1.105, 1.005, stf) * (0.55 + 0.45 * sin(vWPos.x * 1.6 + vWPos.z * 1.25 + uTime * 2.4));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.985, 0.95), clamp(foamBand, 0.0, 1.0) * 0.62);
+        float foamBand = smoothstep(1.095, 1.005, stf) * (0.55 + 0.45 * sin(vWPos.x * 1.6 + vWPos.z * 1.25 + uTime * 2.4));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.985, 0.95), clamp(foamBand, 0.0, 1.0) * 0.52);
         float facetVar = sin(vWPos.x * 0.57 + vWPos.z * 0.41) * sin(vWPos.x * 0.19 - vWPos.z * 0.73 + 1.3);
         diffuseColor.rgb *= 0.955 + 0.075 * facetVar;`);
   };

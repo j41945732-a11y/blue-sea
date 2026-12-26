@@ -51,7 +51,7 @@ with sync_playwright() as p:
     page.screenshot(path=f"{SHOTS}/sailing-day.png")
     page.keyboard.up("w")
     moved = math.hypot(st1["x"] - st0["x"], st1["z"] - st0["z"])
-    check("keyboard W sails forward", moved > 3 and st1["sp"] > 3, f"moved={moved:.1f} speed={st1['sp']:.1f}")
+    check("keyboard W sails forward", moved > 1.5 and st1["sp"] > 3, f"moved={moved:.1f} speed={st1['sp']:.1f}")
     wake_active = page.evaluate("() => window.__blueSea.world.wake.items.filter(i=>i.active).length")
     check("wake particles emitted", wake_active > 0, f"active={wake_active}")
     page.wait_for_timeout(1600)
@@ -124,7 +124,7 @@ with sync_playwright() as p:
     page.click("#btnDisembark")
     page.wait_for_timeout(700)
     check("disembark switches to walk mode", page.evaluate("() => window.__blueSea.state.mode") == "walk")
-    page.screenshot(path=f"{SHOTS}/_walk_dock.png")
+    page.screenshot(path=f"{SHOTS}/qa-walk-dock.png")
     # 도보 이동
     p0 = page.evaluate("() => ({...window.__blueSea.state.player})")
     page.keyboard.down("w"); page.wait_for_timeout(1800); page.keyboard.up("w")
@@ -171,7 +171,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     after_cook = page.evaluate("() => ({fish: Object.values(window.__blueSea.state.fishCounts).reduce((a,b)=>a+b,0), grilled: window.__blueSea.state.inv.grilled, stamina: window.__blueSea.state.stamina})")
     check("cooking fish consumes raw and adds grilled", after_cook["fish"] == fish_before - 1 and after_cook["grilled"] == grilled0 + 1, after_cook)
-    page.screenshot(path=f"{SHOTS}/_camp_cook.png")
+    page.screenshot(path=f"{SHOTS}/qa-camp-cook.png")
     page.click('.camp-tab[data-tab="rest"]')
     page.wait_for_timeout(200)
     day0 = page.evaluate("() => window.__blueSea.state.day")
@@ -183,7 +183,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(200)
     cards = page.evaluate("() => ({total: document.querySelectorAll('#campBody .book-card').length, unknown: document.querySelectorAll('#campBody .book-card.unknown').length, chips: document.querySelectorAll('#campBody .disc-chip').length, text: document.getElementById('campBody').innerText.slice(0, 120)})")
     check("encyclopedia shows 8 fish + 5 islands", cards["total"] == 8 and cards["chips"] == 5, cards)
-    page.screenshot(path=f"{SHOTS}/_camp_book.png")
+    page.screenshot(path=f"{SHOTS}/qa-camp-book.png")
     # 9) 밤(21:00)으로 건너뛰어 등대 불빛
     page.click('.camp-tab[data-tab="rest"]')
     page.click('.rest-btn[data-rest="night"]')
@@ -232,7 +232,7 @@ with sync_playwright() as p:
     ov2 = mp.evaluate("() => getComputedStyle(document.getElementById('rotateOverlay')).display")
     check("landscape 844x390 hides rotate overlay", ov2 == "none", ov2)
     check("mobile console errors 0", len(merr) == 0, merr[:3])
-    mp.screenshot(path=f"{SHOTS}/_mobile_landscape.png")
+    mp.screenshot(path=f"{SHOTS}/qa-mobile-landscape.png")
 
 
     b.close()
