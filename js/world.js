@@ -919,6 +919,8 @@ export function createWorld(canvas) {
   const emberPool = new PuffPool(scene, 10, { color: '#ff9a3a', opacity: 0.95 });
   const chimneySmoke = new PuffPool(scene, 6, { color: '#d8d2c8', opacity: 0.4 });
   const wake = new Wake(scene);
+  // 달리기 발밑 먼지 (크림빛 로우폴리 퍼프)
+  const dustPool = new PuffPool(scene, 18, { color: '#eadfc8', opacity: 0.55 });
 
   // ── 시간/팔레트 상태 ─────────────────────────────────
   const _c = {
@@ -1078,6 +1080,8 @@ export function createWorld(canvas) {
 
     // 항적
     wake.update(dt, env.boat, t);
+    // 달리기 먼지
+    dustPool.update(dt);
     return { hour, nightK };
   }
 
@@ -1100,7 +1104,7 @@ export function createWorld(canvas) {
 
   return {
     renderer, scene, camera, update, setTimeOfDay,
-    nodes, campfires, islandGroups, lighthouseRefs, wake,
+    nodes, campfires, islandGroups, lighthouseRefs, wake, dust: dustPool,
     applyNodeState,
     pulseCampfire() { cookBoost = 1.6; for (const cf of campfires) cf.age = 2.0; },
     get nightK() { return nightK; },

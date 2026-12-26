@@ -1,7 +1,7 @@
 // 푸른 바다 · 게임 본체 (상태·입력·카메라·낚시·캠핑·채집·저장)
 import * as THREE from 'three';
 import {
-  DEFAULT_STATE, SAVE_KEY, ISLANDS, FISH, FISH_BY_ID, clamp, lerp,
+  DEFAULT_STATE, SAVE_KEY, MEMO_KEY, ISLANDS, FISH, FISH_BY_ID, clamp, lerp,
   pickFish, shoreInfo, walkHeightAt, placeOn, dockPoint, dockLocal, edgeR, terrainHeightAt, timePhase, waveHeightAt,
 } from './data.js';
 import { createWorld } from './world.js';
@@ -12,6 +12,9 @@ const DAY_SECONDS = 600; // 실제 10분 = 하루 (게임 1분 ≈ 0.4초)
 const BOAT_MAX_SPEED = 11.5;
 const BOAT_TURN = 1.75;
 const WALK_SPEED = 5.4;
+const RUN_MULT = 1.75;        // 달리기 = 걷기의 1.75배 (뚜렷하게 빠른 이동)
+const WALK_ANIM_FREQ = 11;    // 걷기 팔·다리 흔들림 각속도
+const RUN_ANIM_FREQ = 19;     // 달리기 애니메이션 가속
 const BOAT_MIN_T = 1.22;
 const MAP_PX = 0.62;
 
@@ -119,6 +122,7 @@ let ui;
 const boatMesh = makeBoatMesh();
 world.scene.add(boatMesh.group);
 const explorer = makeCharacter();
+explorer.group.rotation.order = 'YXZ'; // 달리기 전방 기울기(rotation.x) + 방향(rotation.y)
 explorer.group.visible = false;
 world.scene.add(explorer.group);
 
@@ -145,7 +149,11 @@ let boatSpeed = 0;
 let tSec = 0;
 let lastDragTime = -10;
 let dragging = null;
-const keys = { up: false, down: false, left: false, right: false };
+const keys = { up: false, down: false, left: false, right: false, shift: false };
+let runActive = false;   // 도보 + 달리기 입력(버튼 홀드 또는 Shift) + 모달 닫힘
+let runningNow = false;  // 실제로 달리며 이동 중 (먼지·가속 애니메이션)
+let curWalkSpeed = 0;    // 현재 도보 이동 속도 (m/s, 테스트·디버그용)
+let dustAcc = 0;
 
 // 낚시 미니게임 상태
 const fishing = { phase: 'idle', t: 0, waitDur: 1.2, fish: null, zoneC: 0.5, zoneW: 0.25, marker: 0.5, dir: 1, biteT: 0, region: 'open' };
@@ -206,6 +214,16 @@ const handlers = {
     else tryBoard();
   },
   onCampBtn() { sound.ensure(); if (!state.started) return; sound.button(); ui.openCamp(); },
+  onRunHold(down) { sound.ensure(); if (down) sound.button(); },
+  onMemoToggle(open) {
+    // 메모를 열면 이동·달리기 입력을 모두 놓는다
+    if (open) { keys.up = false; keys.down = false; keys.left = false; keys.right = false; keys.shift = false; ui.setRunHeld(false); runActive = false; runningNow = false; }
+  },
+  onMemoSound(kind) {
+    sound.ensure();
+    if (kind === 'done') sound.collect(); else if (kind === 'save') sound.chest(); else if (kind !== 'bad') sound.button();
+  },
+  getMemoContext() { return currentMemoContext(); },
   onMute() { state.muted = !state.muted; sound.ensure(); sound.setMuted(state.muted); saveState(); ui.updateHud(state); },
   onInteract() { doInteract(); },
   onFishTap() { fishTap(); },
@@ -248,11 +266,15 @@ function rotY(obj, heading) { obj.rotation.y = -heading; }
 
 // ── 입력 ─────────────────────────────────────────────────
 window.addEventListener('keydown', e => {
+  const tgt = e.target;
+  const typing = tgt && (tgt.tagName === 'TEXTAREA' || tgt.tagName === 'INPUT');
+  if (typing || ui.isMemoOpen()) return; // 메모 입력 중에는 게임 키(이동·Space·E) 무시
   const k = e.key.toLowerCase();
   if (['arrowup', 'w'].includes(k)) keys.up = true;
   else if (['arrowdown', 's'].includes(k)) keys.down = true;
   else if (['arrowleft', 'a'].includes(k)) keys.left = true;
   else if (['arrowright', 'd'].includes(k)) keys.right = true;
+  else if (k === 'shift') keys.shift = true;
   else if (k === ' ' || k === 'enter') {
     if (ui.isFishOpen()) { e.preventDefault(); fishTap(); }
     else if (ui.isCampOpen()) { /* noop */ }
@@ -267,6 +289,13 @@ window.addEventListener('keyup', e => {
   else if (['arrowdown', 's'].includes(k)) keys.down = false;
   else if (['arrowleft', 'a'].includes(k)) keys.left = false;
   else if (['arrowright', 'd'].includes(k)) keys.right = false;
+  else if (k === 'shift') keys.shift = false;
+});
+// 창 포커스를 잃으면 눌린 키·달리기 홀드 해제
+window.addEventListener('blur', () => {
+  keys.up = keys.down = keys.left = keys.right = keys.shift = false;
+  if (ui) { ui.setRunHeld(false); ui.setRunning(false); }
+  runActive = false; runningNow = false;
 });
 
 // 카메라 드래그 (캔버스)
@@ -334,10 +363,13 @@ function updateBoat(dt) {
 function updateWalk(dt) {
   const p = state.player;
   const inp = getInput();
+  const running = runActive;
   let moving = false;
+  curWalkSpeed = 0;
   if (inp.mag > 0.12) {
     const dir = camYaw + Math.atan2(inp.x, inp.y);
-    const spd = WALK_SPEED * Math.min(1, 0.45 + inp.mag * 0.55);
+    const spd = WALK_SPEED * (running ? RUN_MULT : 1) * Math.min(1, 0.45 + inp.mag * 0.55);
+    curWalkSpeed = spd;
     const dx = Math.sin(dir) * spd * dt, dz = -Math.cos(dir) * spd * dt;
     const tryMove = (mx, mz) => {
       const w = walkHeightAt(p.x + mx, p.z + mz);
@@ -348,15 +380,31 @@ function updateWalk(dt) {
     p.heading = p.heading + angDiff(dir, p.heading) * Math.min(1, dt * 10);
     moving = true;
   }
-  // 고개 방향
+  runningNow = running && moving;
+  // 고개 방향 + 걷기/달리기 애니메이션
   const w = walkHeightAt(p.x, p.z);
   p.y = w.y;
   explorer.group.visible = true;
-  explorer.group.position.set(p.x, p.y + 0.04 + (moving ? Math.abs(Math.sin(tSec * 11)) * 0.08 : 0), p.z);
+  const animT = tSec * (runningNow ? RUN_ANIM_FREQ : WALK_ANIM_FREQ);
+  const bobH = runningNow ? 0.16 : 0.08;
+  explorer.group.position.set(p.x, p.y + 0.04 + (moving ? Math.abs(Math.sin(animT)) * bobH : 0), p.z);
   rotY(explorer.group, p.heading);
-  const sw = moving ? Math.sin(tSec * 11) * 0.75 : 0;
+  explorer.group.rotation.x = runningNow ? -0.13 : 0; // 달릴 때 살짝 앞으로 기울기
+  const sw = moving ? Math.sin(animT) * (runningNow ? 1.02 : 0.75) : 0;
   explorer.legL.rotation.x = sw; explorer.legR.rotation.x = -sw;
-  explorer.armL.rotation.x = -sw * 0.8; explorer.armR.rotation.x = sw * 0.8;
+  explorer.armL.rotation.x = -sw * (runningNow ? 1.05 : 0.8); explorer.armR.rotation.x = sw * (runningNow ? 1.05 : 0.8);
+  // 달리기 중 미세한 발밑 먼지
+  if (runningNow) {
+    dustAcc += dt;
+    if (dustAcc >= 0.07) {
+      dustAcc = 0;
+      const bx = p.x - Math.sin(p.heading) * 0.35, bz = p.z + Math.cos(p.heading) * 0.35;
+      world.dust.spawn(
+        bx + (Math.random() - 0.5) * 0.4, p.y + 0.16, bz + (Math.random() - 0.5) * 0.4,
+        { life: 0.5, vy: 0.5, s0: 0.13, s1: 0.42, spread: 1.3 }
+      );
+    }
+  } else { dustAcc = 0; }
 }
 
 function tryDisembark() {
@@ -401,6 +449,9 @@ function tryBoard() {
   if (Math.hypot(p.x - state.anchor.x, p.z - state.anchor.z) > 4.5) { ui.toast('돛단배가 있는 곳으로 돌아가세요'); return; }
   state.mode = 'boat';
   explorer.group.visible = false;
+  explorer.group.rotation.x = 0;
+  runActive = false; runningNow = false;
+  ui.setRunHeld(false); ui.setRunning(false);
   anchorMesh.visible = false;
   camYaw = state.boat.heading; camDist = 25; camPitch = 0.17;
   sound.hop(); ui.toast('돛단배에 올랐어요!');
@@ -620,11 +671,39 @@ function updateButtons() {
   }
   let fishVisible = true;
   if (!inBoat) fishVisible = nearWaterForFishing();
-  const key = `${fishVisible}|${inBoat}|${enabled}|${label}|${pulse}`;
+  const canRun = !inBoat && state.started; // 달리기: 도보 모드 전용
+  const key = `${fishVisible}|${inBoat}|${enabled}|${label}|${pulse}|${canRun}`;
   if (key !== lastBtnKey) {
     lastBtnKey = key;
-    ui.setButtonState({ fish: fishVisible, disembark: true, disembarkLabel: label, disembarkEnabled: enabled, pulse });
+    ui.setButtonState({ fish: fishVisible, disembark: true, disembarkLabel: label, disembarkEnabled: enabled, pulse, run: canRun });
   }
+}
+
+// ── 메모 자동 맥락 (게임 날짜·시간 / 상태 / 가장 가까운 섬 / 좌표 / 화면) ──
+function gameClockText() {
+  const m = state.timeMin;
+  const hh = Math.floor((m / 60) % 24), mm = Math.floor(m % 60);
+  return `DAY ${state.day} · ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+function currentMemoContext() {
+  const pos = state.mode === 'boat' ? state.boat : state.player;
+  const sh = shoreInfo(pos.x, pos.z);
+  const isl = sh.isl;
+  const dEdge = Math.max(0, sh.dist - edgeR(isl, sh.phi));
+  const place = sh.t <= 1.12 ? `${isl.name} (섬 위)` : `${isl.name} 부근 · 약 ${Math.round(dEdge)}m`;
+  const status = fishing.phase !== 'idle' ? '낚시' : (state.mode === 'boat' ? '항해' : '도보');
+  return {
+    gt: gameClockText(),
+    dayNum: state.day,
+    status,
+    island: isl.name,
+    place,
+    x: Math.round(pos.x * 10) / 10,
+    z: Math.round(pos.z * 10) / 10,
+    vw: window.innerWidth,
+    vh: window.innerHeight,
+    dpr: window.devicePixelRatio || 1,
+  };
 }
 
 // ── 프레임 루프 ──────────────────────────────────────────
@@ -635,14 +714,18 @@ function frame(now) {
   lastNow = now;
   tSec += dt;
 
-  const modalOpen = ui.isFishOpen() || ui.isCampOpen();
+  const modalOpen = ui.isFishOpen() || ui.isCampOpen() || ui.isMemoOpen();
   if (state.started) {
+    runActive = state.mode === 'walk' && !modalOpen && (keys.shift || ui.runHeld);
+    if (state.mode !== 'walk' && ui.runHeld) ui.setRunHeld(false);
+    ui.setRunning(runActive);
     if (!modalOpen) {
-      if (state.mode === 'boat') updateBoat(dt);
+      if (state.mode === 'boat') { updateBoat(dt); curWalkSpeed = 0; runningNow = false; }
       else updateWalk(dt);
       checkDiscovery();
       updateInteract();
     } else {
+      runningNow = false; curWalkSpeed = 0;
       if (state.mode === 'walk') { explorer.group.position.set(state.player.x, state.player.y + 0.04, state.player.z); }
       updateInteractHidden();
     }
@@ -725,7 +808,7 @@ requestAnimationFrame(frame);
 // ── 디버그/테스트 훅 ─────────────────────────────────────
 window.__blueSea = {
   get state() { return state; },
-  world, ui, sound, fishing,
+  world, ui, sound, fishing, explorer,
   start: startGame,
   setTime(hour, day) { if (day) state.day = day; state.timeMin = hour * 60; },
   teleport(x, z, heading) { state.boat.x = x; state.boat.z = z; if (heading !== undefined) state.boat.heading = heading; camYaw = state.boat.heading; },
@@ -737,6 +820,11 @@ window.__blueSea = {
   get boatSpeed() { return boatSpeed; },
   get camYaw() { return camYaw; },
   get currentInteract() { return currentInteract; },
+  get running() { return runActive; },
+  get runningNow() { return runningNow; },
+  get walkSpeed() { return curWalkSpeed; },
+  get runMult() { return RUN_MULT; },
+  memo: { key: MEMO_KEY, context: currentMemoContext, get list() { return ui.memoList; }, open: () => ui.openMemo(), close: () => ui.closeMemo() },
   setCam(yaw, pitch, dist) { camYaw = yaw; if (pitch !== undefined) camPitch = pitch; if (dist !== undefined) camDist = dist; camInit = false; },
   snapCamera() { camInit = false; },
 };

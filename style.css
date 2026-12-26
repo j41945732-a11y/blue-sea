@@ -351,3 +351,145 @@ body:not(.playing) #hud * { pointer-events: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .ctx-btn, .rbtn.pulse, .rotate-icon { animation: none; }
 }
+
+/* ── 달리기 버튼 (도보 모드 전용, 크림/아이보리 + 얇은 갈색 테두리) ── */
+#btnRun {
+  left: calc(12px * var(--k)); top: calc(6px * var(--k));
+  width: calc(86px * var(--k)); height: calc(86px * var(--k));
+  border-width: calc(2px * var(--k)); border-color: #b08f62;
+  font-size: calc(14px * var(--k));
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+#btnRun svg { width: calc(34px * var(--k)); height: calc(34px * var(--k)); }
+#btnRun.on, #btnRun:active {
+  background: radial-gradient(circle at 40% 28%, #fff3cc, #f8de96 70%, #ecc76e);
+  border-color: #a8671b;
+  box-shadow: 0 calc(2px * var(--k)) 0 rgba(130, 90, 40, .45), 0 0 0 calc(6px * var(--k)) rgba(255, 214, 110, .35);
+  transform: scale(.95);
+}
+
+/* ── 메모 버튼 (우상단 음소거 옆) ─────────── */
+#memoBtn {
+  position: absolute; top: calc(146px * var(--k)); right: calc(78px * var(--k));
+  width: calc(42px * var(--k)); height: calc(42px * var(--k)); border-radius: 50%;
+  background: rgba(251, 244, 228, .92); border: calc(1.6px * var(--k)) solid var(--line);
+  display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer;
+  box-shadow: 0 calc(2px * var(--k)) 0 rgba(120, 90, 50, .22);
+  font-size: calc(19px * var(--k)); line-height: 1; padding: 0;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+#memoBtn:active { transform: scale(.93); }
+#memoBadge {
+  position: absolute; top: calc(-5px * var(--k)); right: calc(-5px * var(--k));
+  min-width: calc(18px * var(--k)); height: calc(18px * var(--k)); padding: 0 calc(4px * var(--k));
+  border-radius: 999px; background: var(--red); color: #fff;
+  font-size: calc(10px * var(--k)); font-weight: 900; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  border: calc(1.5px * var(--k)) solid var(--cream);
+  box-shadow: 0 calc(1px * var(--k)) calc(3px * var(--k)) rgba(0, 0, 0, .3);
+  box-sizing: border-box;
+}
+
+/* ── 불편·버그 메모 모달 ───────────────── */
+#memoModal { z-index: 50; padding: calc(10px * var(--k)) calc(14px * var(--k)); background: rgba(25, 18, 10, .5); }
+.memo-sheet {
+  width: min(calc(640px * var(--k)), 96vw);
+  max-height: 96vh;
+  display: flex; flex-direction: column;
+  padding: calc(11px * var(--k)) calc(15px * var(--k)) calc(4px * var(--k));
+  border-radius: calc(20px * var(--k));
+}
+.memo-count {
+  font-size: calc(12.5px * var(--k)); font-weight: 900; color: #ffe8b0; background: #3d2a15;
+  border-radius: 999px; padding: calc(3px * var(--k)) calc(10px * var(--k)); white-space: nowrap;
+}
+.memo-body {
+  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain; touch-action: pan-y; padding: 0 calc(2px * var(--k)) calc(6px * var(--k));
+}
+.memo-ctx {
+  display: flex; flex-wrap: wrap; gap: calc(4px * var(--k)) calc(6px * var(--k)); align-items: center;
+  background: #fff7e4; border: calc(1.5px * var(--k)) solid #d9c39a; border-radius: calc(11px * var(--k));
+  padding: calc(7px * var(--k)) calc(9px * var(--k)); font-size: calc(12.5px * var(--k)); font-weight: 800;
+  color: #5a4224; line-height: 1.35;
+}
+.memo-ctx span { background: #f3e3c2; border-radius: calc(7px * var(--k)); padding: calc(1px * var(--k)) calc(6px * var(--k)); }
+.memo-ctx span.ctxMain { background: none; padding: 0; font-size: calc(13.5px * var(--k)); font-weight: 900; color: #3d2a15; flex-basis: 100%; }
+#memoText {
+  display: block; width: 100%; min-height: calc(70px * var(--k)); resize: none; margin-top: calc(8px * var(--k));
+  border: calc(2px * var(--k)) solid #c9ad7d; border-radius: calc(11px * var(--k)); background: #fffaf0;
+  padding: calc(9px * var(--k)) calc(10px * var(--k)); font-family: inherit; font-size: calc(14.5px * var(--k));
+  line-height: 1.45; color: #3d2a15; outline: none; -webkit-user-select: text; user-select: text; touch-action: auto;
+}
+#memoText:focus { border-color: #a8671b; box-shadow: 0 0 0 calc(2px * var(--k)) rgba(242, 182, 60, .35); }
+#memoText::placeholder { color: #a28a68; }
+#memoText.shake { animation: mshake .3s; }
+@keyframes mshake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.memo-save-row { display: flex; gap: calc(7px * var(--k)); margin-top: calc(7px * var(--k)); }
+#memoSave {
+  flex: 1; min-height: calc(40px * var(--k)); border-radius: calc(11px * var(--k)); border: calc(2px * var(--k)) solid #a8671b;
+  background: linear-gradient(#ffe08a, #f2b63c); box-shadow: 0 calc(2px * var(--k)) 0 rgba(80, 55, 25, .4);
+  font-weight: 900; font-size: calc(14.5px * var(--k)); color: #3d2a15; font-family: inherit; cursor: pointer;
+  padding: calc(6px * var(--k)) 0; touch-action: manipulation;
+}
+#memoSave:active { transform: translateY(2px); box-shadow: none; }
+.memo-hint { min-height: calc(17px * var(--k)); margin: calc(3px * var(--k)) calc(2px * var(--k)) 0; font-size: calc(12px * var(--k)); font-weight: 800; color: #b3402b; }
+.memo-list-title { margin: calc(4px * var(--k)) calc(2px * var(--k)) 0; font-size: calc(12px * var(--k)); font-weight: 900; color: #6b4e2a; }
+.memo-item {
+  background: #fffaf0; border: calc(1.5px * var(--k)) solid #d9c39a; border-radius: calc(11px * var(--k));
+  padding: calc(8px * var(--k)) calc(9px * var(--k)); margin-top: calc(7px * var(--k));
+}
+.memo-hd { display: flex; align-items: center; gap: calc(6px * var(--k)); }
+.memo-status {
+  font-size: calc(11px * var(--k)); font-weight: 900; color: #4a2c05;
+  background: linear-gradient(#ffe08a, #f2b63c); border: 1px solid #c98f2b; border-radius: calc(7px * var(--k));
+  padding: calc(2px * var(--k)) calc(6px * var(--k)); white-space: nowrap;
+}
+.memo-ts {
+  flex: 1; min-width: 0; font-size: calc(11px * var(--k)); font-weight: 800; color: #8a6a45;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.memo-item-btn {
+  min-height: calc(30px * var(--k)); padding: 0 calc(9px * var(--k)); border-radius: calc(8px * var(--k));
+  font-size: calc(11.5px * var(--k)); font-weight: 900; flex: none; cursor: pointer; font-family: inherit;
+  touch-action: manipulation;
+}
+.memo-copy-one { border: 1.5px solid #b8935a; background: #fff3da; color: #5b4630; }
+.memo-del { border: 1.5px solid #c0604d; background: #fbe4de; color: #8a2c1c; }
+.memo-item-btn:active { transform: translateY(1px); }
+.memo-meta { font-size: calc(11.5px * var(--k)); font-weight: 700; color: #7a5c38; margin-top: calc(4px * var(--k)); line-height: 1.4; word-break: break-word; }
+.memo-text { font-size: calc(13.5px * var(--k)); color: #3d2a15; margin-top: calc(3px * var(--k)); line-height: 1.45; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
+.memo-empty { text-align: center; font-size: calc(12.5px * var(--k)); font-weight: 700; color: #8a6a45; padding: calc(14px * var(--k)) calc(6px * var(--k)); line-height: 1.5; white-space: pre-line; }
+#memoCopyBox {
+  display: block; width: 100%; margin-top: calc(8px * var(--k)); min-height: calc(100px * var(--k));
+  border: calc(2px * var(--k)) solid #a8671b; border-radius: calc(11px * var(--k)); background: #fffaf0;
+  padding: calc(8px * var(--k)) calc(10px * var(--k)); font-family: inherit; font-size: calc(12px * var(--k));
+  line-height: 1.4; color: #3d2a15; -webkit-user-select: text; user-select: text; touch-action: auto;
+}
+.memo-confirm {
+  display: flex; align-items: center; gap: calc(7px * var(--k)); padding: calc(7px * var(--k)) calc(12px * var(--k));
+  background: #fde9e3; border-top: calc(1.5px * var(--k)) solid #e3b3a6; font-size: calc(12.5px * var(--k));
+  font-weight: 900; color: #8a2c1c; flex: none;
+}
+.memo-confirm span { flex: 1; }
+.memo-confirm button {
+  min-height: calc(34px * var(--k)); padding: 0 calc(12px * var(--k)); border-radius: calc(9px * var(--k));
+  border: calc(1.5px * var(--k)) solid var(--line); background: #fff3da; font-size: calc(12px * var(--k));
+  font-weight: 900; color: #3d2a15; cursor: pointer; font-family: inherit; touch-action: manipulation;
+}
+.memo-confirm button.danger { background: #d9534f; border-color: #9c332f; color: #fff; }
+.memo-foot {
+  display: flex; gap: calc(7px * var(--k)); padding: calc(8px * var(--k)) 0 calc(6px * var(--k));
+  border-top: calc(1.5px * var(--k)) solid #d9c39a; background: #fbf1da; flex: none;
+}
+.memo-foot button {
+  flex: 1; min-height: calc(40px * var(--k)); border-radius: calc(11px * var(--k)); border: calc(2px * var(--k)) solid var(--line);
+  background: #fff3da; box-shadow: 0 calc(2px * var(--k)) 0 rgba(80, 55, 25, .3); font-weight: 900;
+  font-size: calc(13px * var(--k)); color: #3d2a15; cursor: pointer; font-family: inherit; touch-action: manipulation;
+}
+.memo-foot button.gold { background: linear-gradient(#ffe08a, #f2b63c); border-color: #a8671b; flex: 1.35; }
+.memo-foot button.danger { border-color: #c0604d; background: #fbe4de; color: #8a2c1c; }
+.memo-foot button:active { transform: translateY(2px); box-shadow: none; }
+.memo-foot button:disabled { opacity: .45; filter: grayscale(.4); cursor: default; }
+.memo-sheet .sheet-foot { padding: calc(4px * var(--k)) 0 calc(2px * var(--k)); }
+#toasts.memo-mode { z-index: 60; top: auto; bottom: calc(92px * var(--k)); }

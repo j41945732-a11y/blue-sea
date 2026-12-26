@@ -1,5 +1,5 @@
 // 푸른 바다 · HUD / 모달 / 조이스틱 UI
-import { FISH, FISH_BY_ID, ISLANDS, clamp, WORLD, timePhase } from './data.js';
+import { FISH, FISH_BY_ID, ISLANDS, WORLD, MEMO_KEY, clamp, timePhase } from './data.js';
 
 export function fishSvg(f) {
   const c = f.color, a = f.accent;
@@ -22,6 +22,14 @@ export class UI {
     this.joy = { x: 0, y: 0, active: false };
     this.campTab = 'cook';
     this.dom = {};
+    // 달리기 버튼 홀드 상태 / 메모 상태
+    this.runHeld = false;
+    this.runPointerId = null;
+    this.lastRunning = null;
+    this.memoOpen = false;
+    this.memoList = [];
+    this.memoConfirm = false;
+    this.memoConfirmT = 0;
   }
 
   init() {
@@ -31,7 +39,9 @@ export class UI {
       'joystick', 'joyKnob', 'btnFish', 'btnDisembark', 'disembarkLabel', 'btnCamp', 'btnInteract', 'interactLabel',
       'toasts', 'fishModal', 'fishRegion', 'fishClose', 'fishArt', 'fishMsg', 'fishSub', 'fishBar', 'fishZone',
       'fishMarker', 'fishTap', 'fishAgain', 'campModal', 'campStats', 'campClose', 'campBody', 'campTabs',
-      'titleScreen', 'btnStart', 'btnContinue', 'rotateOverlay', 'sunMoonIco', 'scene'].forEach(k => d[k] = $(k));
+      'titleScreen', 'btnStart', 'btnContinue', 'rotateOverlay', 'sunMoonIco', 'scene',
+      'btnRun', 'memoBtn', 'memoBadge', 'memoModal', 'memoCount', 'memoCloseX', 'memoCtx', 'memoText', 'memoSave',
+      'memoHint', 'memoList', 'memoCopyBox', 'memoConfirm', 'memoClearYes', 'memoClearNo', 'memoCopyAll', 'memoClear', 'memoClose'].forEach(k => d[k] = $(k));
     d.campTabs = Array.from(document.querySelectorAll('.camp-tab'));
 
     // 나침반 눈금
@@ -77,6 +87,7 @@ export class UI {
     joy.addEventListener('pointerup', e => { if (e.pointerId === joyId) endJoy(); });
     joy.addEventListener('pointercancel', e => { if (e.pointerId === joyId) endJoy(); });
     joy.addEventListener('lostpointercapture', () => { if (joyId !== null) endJoy(); });
+    this.resetJoy = () => { if (joyId !== null) { try { joy.releasePointerCapture(joyId); } catch (_) {} } endJoy(); };
 
     // 버튼 (pointerdown 으로 즉각 반응)
     const press = (el, fn) => {
@@ -91,6 +102,44 @@ export class UI {
     press(d.btnInteract, () => this.h.onInteract());
     press(d.muteBtn, () => this.h.onMute());
     d.muteBtn.addEventListener('pointerdown', e => e.stopPropagation());
+    press(d.memoBtn, () => this.openMemo());
+
+    // 달리기: 누르고 있는 동안만 (pointerdown ~ pointerup/cancel/leave) — 떼면 즉시 걷기 복귀
+    d.btnRun.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      if (!this.state || !this.state.started || this.state.mode !== 'walk') return;
+      this.runPointerId = e.pointerId;
+      this.setRunHeld(true);
+      if (this.h.onRunHold) this.h.onRunHold(true);
+    });
+    const releaseRun = e => {
+      // 다른 손가락(조이스틱 등)의 pointerup 과는 구분 — 달리기를 누른 포인터만 해제
+      if (e && e.pointerId !== undefined && this.runPointerId !== null && e.pointerId !== this.runPointerId) return;
+      if (e && e.cancelable) e.preventDefault();
+      if (this.runHeld) { this.runPointerId = null; this.setRunHeld(false); if (this.h.onRunHold) this.h.onRunHold(false); }
+    };
+    ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture'].forEach(ev => d.btnRun.addEventListener(ev, releaseRun));
+    // 버튼 밖에서 손을 떼도 확실히 풀리도록 창 단위 폴백
+    window.addEventListener('pointerup', releaseRun, true);
+    window.addEventListener('pointercancel', releaseRun, true);
+
+    // 불편·버그 메모 모달
+    const mp = (el, fn) => el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); });
+    mp(d.memoCloseX, () => this.closeMemo());
+    mp(d.memoClose, () => this.closeMemo());
+    mp(d.memoSave, () => this.memoAdd());
+    mp(d.memoCopyAll, () => this.memoCopyAll());
+    mp(d.memoClear, () => this.memoClearStep());
+    mp(d.memoClearYes, () => this.memoClearYes());
+    mp(d.memoClearNo, () => this.memoCancelClear());
+    d.memoModal.addEventListener('pointerdown', e => { if (e.target === d.memoModal) this.closeMemo(); });
+    d.memoText.addEventListener('input', () => { if (d.memoHint.textContent) d.memoHint.textContent = ''; });
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && this.memoOpen) { e.preventDefault(); this.closeMemo(); } });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => { if (this.memoOpen) this.memoFitVV(); });
+      window.visualViewport.addEventListener('scroll', () => { if (this.memoOpen) this.memoFitVV(); });
+    }
+    this.memoLoad(); this.updateMemoBadge();
 
     // 타이틀 (pointerdown 으로 즉각 반응)
     d.btnStart.addEventListener('pointerdown', e => { e.preventDefault(); this.h.onStart(false); });
@@ -160,7 +209,7 @@ export class UI {
     this.dom.muteX.style.display = state.muted ? '' : 'none';
   }
 
-  setButtonState({ fish, disembark, disembarkLabel, disembarkEnabled, pulse }) {
+  setButtonState({ fish, disembark, disembarkLabel, disembarkEnabled, pulse, run }) {
     const d = this.dom;
     d.btnFish.classList.toggle('hidden', !fish);
     d.btnDisembark.classList.toggle('hidden', !disembark);
@@ -168,6 +217,19 @@ export class UI {
     dis.classList.toggle('disabled', !disembarkEnabled);
     dis.classList.toggle('pulse', !!pulse && disembarkEnabled);
     if (disembarkLabel) d.disembarkLabel.textContent = disembarkLabel;
+    if (typeof run === 'boolean') d.btnRun.classList.toggle('hidden', !run);
+    if (run === false) { this.runHeld = false; this.setRunning(false); }
+  }
+
+  // ── 달리기 버튼 상태 ─────────────────────────────────
+  setRunHeld(on) { this.runHeld = !!on; if (!on) this.runPointerId = null; }
+  setRunning(on) {
+    on = !!on;
+    if (this.lastRunning === on) return;
+    this.lastRunning = on;
+    const b = this.dom.btnRun; if (!b) return;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
 
   setInteract(label) {
@@ -354,5 +416,197 @@ export class UI {
         <div class="camp-section-title">🧭 섬 발견 ${found} / ${ISLANDS.length} · 💎 보물 ${s.inv.treasure} / ${totalChests} · 🪵 통나무 ${s.inv.log} · 🪨 돌 ${s.inv.stone}</div>
         <div class="disc-grid">${disc}</div>`;
     }
+  }
+
+  // ── 불편·버그 메모 (게임 세이브와 별도 localStorage 키) ──────────
+  memoLoad() {
+    try {
+      const raw = localStorage.getItem(MEMO_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      this.memoList = Array.isArray(arr) ? arr.filter(m => m && typeof m.t === 'string') : [];
+    } catch (e) { this.memoList = []; }
+  }
+  memoPersist() { try { localStorage.setItem(MEMO_KEY, JSON.stringify(this.memoList)); } catch (e) { } }
+  fmtStamp(ts) {
+    const d = new Date(ts), p = n => String(n).padStart(2, '0');
+    return p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  memoContext() { return this.h.getMemoContext ? this.h.getMemoContext() : null; }
+  renderMemoCtx() {
+    const el = this.dom.memoCtx; if (!el) return;
+    const c = this.memoContext(); el.innerHTML = '';
+    if (!c) return;
+    const add = (txt, cls) => { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = txt; el.appendChild(s); };
+    add('📍 ' + (c.place || c.island || '위치 정보 없음'), 'ctxMain');
+    add('🕒 ' + (c.gt || ''));
+    add((c.status === '항해' ? '⛵ ' : c.status === '낚시' ? '🎣 ' : '🚶 ') + (c.status || ''));
+    add('📐 (' + c.x + ', ' + c.z + ')');
+    add('🖥 ' + c.vw + '×' + c.vh + ' @' + c.dpr + 'x');
+  }
+  renderMemoList() {
+    const box = this.dom.memoList; if (!box) return; box.innerHTML = '';
+    if (!this.memoList.length) {
+      const e = document.createElement('div'); e.className = 'memo-empty';
+      e.textContent = '아직 저장된 메모가 없어요.\n불편한 점이나 버그를 적어 보세요!';
+      box.appendChild(e); return;
+    }
+    this.memoList.forEach((m, idx) => {
+      const it = document.createElement('div'); it.className = 'memo-item';
+      const hd = document.createElement('div'); hd.className = 'memo-hd';
+      const st = document.createElement('span'); st.className = 'memo-status'; st.textContent = m.status || '메모';
+      const ts = document.createElement('span'); ts.className = 'memo-ts'; ts.textContent = this.fmtStamp(m.ts);
+      const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'memo-item-btn memo-copy-one'; cp.textContent = '📋 복사';
+      cp.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); this.memoCopyOne(idx); });
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'memo-item-btn memo-del'; del.textContent = '삭제';
+      del.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); this.memoDelete(idx); });
+      hd.append(st, ts, cp, del);
+      const meta = document.createElement('div'); meta.className = 'memo-meta';
+      meta.textContent = `🕒 ${m.gt || ''} · 📍 ${m.place || m.island || ''} · 📐 (${m.x}, ${m.z}) · 🖥 ${m.vw}×${m.vh} @${m.dpr}x`;
+      const tx = document.createElement('div'); tx.className = 'memo-text'; tx.textContent = m.t;
+      it.append(hd, meta, tx);
+      box.appendChild(it);
+    });
+  }
+  updateMemoBadge() {
+    const n = this.memoList.length;
+    const b = this.dom.memoBadge;
+    if (b) { b.textContent = n > 99 ? '99+' : String(n); b.classList.toggle('hidden', n === 0); }
+    const cnt = this.dom.memoCount; if (cnt) cnt.textContent = n + '건';
+    const cp = this.dom.memoCopyAll, cl = this.dom.memoClear;
+    if (cp) cp.disabled = n === 0;
+    if (cl) cl.disabled = n === 0;
+  }
+  renderMemoConfirm() { const el = this.dom.memoConfirm; if (el) el.classList.toggle('hidden', !this.memoConfirm); }
+  memoCancelClear() { this.memoConfirm = false; clearTimeout(this.memoConfirmT); this.renderMemoConfirm(); }
+  memoFitVV() {
+    const wrap = this.dom.memoModal, vv = window.visualViewport;
+    if (!wrap || !vv) return;
+    wrap.style.top = Math.round(vv.offsetTop) + 'px';
+    wrap.style.height = Math.round(vv.height) + 'px';
+    wrap.style.bottom = 'auto';
+  }
+  memoResetVV() { const w = this.dom.memoModal; if (w) { w.style.top = ''; w.style.height = ''; w.style.bottom = ''; } }
+  openMemo() {
+    if (this.memoOpen) return;
+    if (!this.state || !this.state.started) return;
+    this.memoOpen = true; this.memoConfirm = false; clearTimeout(this.memoConfirmT);
+    if (this.resetJoy) this.resetJoy();
+    if (this.runHeld) { this.runHeld = false; if (this.h.onRunHold) this.h.onRunHold(false); }
+    if (this.h.onMemoToggle) this.h.onMemoToggle(true);
+    this.memoLoad();
+    this.dom.memoHint.textContent = '';
+    this.dom.memoText.value = '';
+    this.dom.memoCopyBox.classList.add('hidden');
+    this.renderMemoCtx(); this.renderMemoList(); this.renderMemoConfirm(); this.updateMemoBadge();
+    this.dom.toasts.classList.add('memo-mode');
+    this.dom.memoModal.classList.remove('hidden');
+    this.memoFitVV();
+    if (this.h.onMemoSound) this.h.onMemoSound('open');
+  }
+  closeMemo() {
+    if (!this.memoOpen) return;
+    this.memoOpen = false; this.memoConfirm = false; clearTimeout(this.memoConfirmT);
+    const ae = document.activeElement;
+    if (ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT')) ae.blur();
+    this.dom.memoModal.classList.add('hidden');
+    this.dom.toasts.classList.remove('memo-mode');
+    this.memoResetVV();
+    if (this.h.onMemoToggle) this.h.onMemoToggle(false);
+    if (this.h.onMemoSound) this.h.onMemoSound('close');
+  }
+  isMemoOpen() { return this.memoOpen; }
+  memoAdd() {
+    const ta = this.dom.memoText, hint = this.dom.memoHint, txt = ta.value.trim();
+    if (!txt) {
+      hint.textContent = '메모 내용을 먼저 적어 주세요 ✍️';
+      ta.classList.remove('shake'); void ta.offsetWidth; ta.classList.add('shake');
+      setTimeout(() => ta.classList.remove('shake'), 350);
+      if (this.h.onMemoSound) this.h.onMemoSound('bad');
+      return;
+    }
+    hint.textContent = '';
+    const c = this.memoContext() || {};
+    const m = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      t: txt, ts: Date.now(),
+      gt: c.gt || '', dayNum: c.dayNum, status: c.status || '',
+      island: c.island || '', place: c.place || '',
+      x: c.x, z: c.z, vw: c.vw, vh: c.vh, dpr: c.dpr,
+    };
+    this.memoList.unshift(m); this.memoPersist();
+    ta.value = ''; this.memoConfirm = false; clearTimeout(this.memoConfirmT);
+    this.renderMemoCtx(); this.renderMemoList(); this.renderMemoConfirm(); this.updateMemoBadge();
+    this.toast('📝 메모 저장됨');
+    if (this.h.onMemoSound) this.h.onMemoSound('save');
+  }
+  memoDelete(idx) {
+    if (idx < 0 || idx >= this.memoList.length) return;
+    this.memoList.splice(idx, 1); this.memoPersist();
+    this.renderMemoList(); this.updateMemoBadge();
+    this.toast('메모 삭제됨');
+    if (this.h.onMemoSound) this.h.onMemoSound('close');
+  }
+  memoFormatOne(m, i) {
+    const head = (i != null ? (i + 1) + '. ' : '') + `[${m.status || '메모'}] ${m.gt || ''} (저장 ${this.fmtStamp(m.ts)})`;
+    const meta = `   📍 ${m.place || m.island || ''} · (${m.x}, ${m.z}) · 🖥 ${m.vw}×${m.vh} @${m.dpr}x`;
+    const body = '   ' + String(m.t).split('\n').join('\n   ');
+    return [head, meta, body].join('\n');
+  }
+  memoFormatAll() {
+    const n = this.memoList.length; if (!n) return '';
+    const lines = [`[푸른 바다 불편·버그 메모 ${n}건]`];
+    this.memoList.forEach((m, i) => { lines.push(''); lines.push(this.memoFormatOne(m, i)); });
+    return lines.join('\n');
+  }
+  memoFormatSingle(m) {
+    return ['[푸른 바다 불편·버그 메모]', this.memoFormatOne(m, null)].join('\n');
+  }
+  copyToClipboard(text, okMsg) {
+    const box = this.dom.memoCopyBox;
+    const done = () => { box.classList.add('hidden'); this.toast(okMsg); if (this.h.onMemoSound) this.h.onMemoSound('done'); };
+    const showBox = () => {
+      box.value = text; box.classList.remove('hidden');
+      try { box.focus({ preventScroll: true }); box.select(); box.setSelectionRange(0, text.length); } catch (e) { }
+      this.toast('아래 상자를 길게 눌러 복사해 주세요');
+    };
+    // 1) 탭 제스처 안에서 동기 execCommand (아이폰·안드로이드 웹뷰에서도 동작)
+    let ok = false;
+    try {
+      box.value = text; box.classList.remove('hidden');
+      box.focus({ preventScroll: true }); box.select(); box.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch (e) { ok = false; }
+    if (ok) { done(); return; }
+    box.classList.add('hidden');
+    // 2) Clipboard API
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(showBox);
+        return;
+      }
+    } catch (e) { }
+    // 3) 둘 다 실패 → 미리 선택된 textarea 로 길게 눌러 복사
+    showBox();
+  }
+  memoCopyAll() {
+    if (!this.memoList.length) { this.toast('복사할 메모가 없어요'); return; }
+    this.copyToClipboard(this.memoFormatAll(), `📋 메모 ${this.memoList.length}건 복사됨`);
+  }
+  memoCopyOne(idx) {
+    const m = this.memoList[idx]; if (!m) return;
+    this.copyToClipboard(this.memoFormatSingle(m), '📋 메모 1건 복사됨');
+  }
+  memoClearStep() {
+    if (!this.memoList.length) { this.toast('비울 메모가 없어요'); return; }
+    this.memoConfirm = true; this.renderMemoConfirm();
+    if (this.h.onMemoSound) this.h.onMemoSound('open');
+    clearTimeout(this.memoConfirmT);
+    this.memoConfirmT = setTimeout(() => { this.memoConfirm = false; this.renderMemoConfirm(); }, 5000);
+  }
+  memoClearYes() {
+    this.memoList = []; this.memoPersist(); this.memoConfirm = false; clearTimeout(this.memoConfirmT);
+    this.renderMemoConfirm(); this.renderMemoList(); this.updateMemoBadge();
+    this.toast('메모를 모두 비웠어요');
+    if (this.h.onMemoSound) this.h.onMemoSound('close');
   }
 }

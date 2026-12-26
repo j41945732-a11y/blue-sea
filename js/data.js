@@ -1,5 +1,7 @@
 // 푸른 바다 · 데이터 & 지형 수학 (three 의존 없음)
 export const SAVE_KEY = 'blue-sea-save-v1';
+// 불편·버그 메모 전용 키 (게임 세이브와 완전히 분리 — 세이브 초기화·갱신에 영향 없음)
+export const MEMO_KEY = 'blue-sea-memos-v1';
 export const WORLD = { seaLevel: 0, mapRadius: 182 };
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
